@@ -61,6 +61,16 @@ class OperationsModel extends CI_Model {
         return $this->db->insert_id();
     }
 
+    public function getSaleWithNames($saleId) {
+        return $this->db->select('s.*, u.name AS creator_name, u.role_id AS creator_role_id, d.name AS designer_name')
+                        ->from('daily_sales s')
+                        ->join('tbl_users u', 'u.id = s.created_by', 'left')
+                        ->join('tbl_users d', 'd.id = s.assigned_designer_id', 'left')
+                        ->where('s.id', (int)$saleId)
+                        ->get()
+                        ->row();
+    }
+
     public function getSales($monthYyyyMm, $userId, $roleId) {
         $this->db->select('s.*, u.name AS creator_name, u.role_id AS creator_role_id, d.name AS designer_name')
                  ->from('daily_sales s')

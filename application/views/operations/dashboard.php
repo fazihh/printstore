@@ -62,7 +62,6 @@
                                 <tr>
                                     <th>Sale #</th>
                                     <th>Date</th>
-                                    <th>Client</th>
                                     <th>Service</th>
                                     <th>Qty</th>
                                     <th>Total (QAR)</th>
@@ -74,14 +73,13 @@
                                 <tr>
                                     <td><strong><?php echo htmlspecialchars($s->sale_number); ?></strong></td>
                                     <td><?php echo date('d M Y', strtotime($s->sale_date)); ?></td>
-                                    <td><?php echo htmlspecialchars($s->customer_name); ?></td>
                                     <td><?php echo htmlspecialchars($s->service_name); ?></td>
                                     <td><?php echo (int)$s->quantity; ?></td>
                                     <td class="fw-semibold">QAR <?php echo number_format((float)$s->total_amount, 2); ?></td>
                                     <td><span class="badge bg-warning-subtle text-warning"><?php echo ucfirst($s->job_status); ?></span></td>
                                 </tr>
                                 <?php endforeach; else: ?>
-                                <tr><td colspan="7" class="text-center text-muted py-4">No sales or assigned jobs yet for this month.</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted py-4">No sales or assigned jobs yet for this month.</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
