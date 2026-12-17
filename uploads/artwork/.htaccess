@@ -1,0 +1,21 @@
+# Uploaded files must never run as code.
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phar|pht|phps|cgi|pl|py|sh|shtml|asp|aspx|jsp)(\.|$)">
+    <IfModule authz_core_module>
+        Require all denied
+    </IfModule>
+    <IfModule !authz_core_module>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>
+
+# Customer artwork is always downloaded, never rendered in the browser, so a
+# file with embedded script cannot run on this site.
+<IfModule mod_headers.c>
+    Header set Content-Disposition "attachment"
+    Header set Content-Security-Policy "default-src 'none'; sandbox"
+</IfModule>

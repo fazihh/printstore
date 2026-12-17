@@ -27,9 +27,20 @@ $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443)
     || (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https');
 $protocol = $isHttps ? "https://" : "http://";
-$host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$ark_root = $protocol . $host;
-$ark_root .= str_replace(basename($_SERVER['SCRIPT_NAME']), "", $_SERVER['SCRIPT_NAME']);
+// Prefer a fixed APP_URL from .env (e.g. https://www.example.com/) so a forged Host
+// header cannot change the links the site generates. Falls back to the request host.
+$appUrl = getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? ($_SERVER['APP_URL'] ?? ''));
+if ($appUrl !== '' && preg_match('#^https?://[^/\s]+#i', $appUrl)) {
+    $ark_root = rtrim($appUrl, '/') . '/';
+    $isHttps  = stripos($appUrl, 'https://') === 0;
+} else {
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    if (!preg_match('/^[A-Za-z0-9.\-]+(:[0-9]{1,5})?$/', $host)) {
+        $host = $_SERVER['SERVER_NAME'] ?? 'localhost';
+    }
+    $ark_root = $protocol . $host;
+    $ark_root .= str_replace(basename($_SERVER['SCRIPT_NAME']), "", $_SERVER['SCRIPT_NAME']);
+}
 $config['base_url'] = $ark_root;
 
 
@@ -335,7 +346,8 @@ $config['cache_query_string'] = FALSE;
 | https://codeigniter.com/userguide3/libraries/encryption.html
 |
 */
-$config['encryption_key'] = '';
+$psEncKey = (string)(getenv('ENCRYPTION_KEY') ?: ($_ENV['ENCRYPTION_KEY'] ?? ''));
+$config['encryption_key'] = (strlen($psEncKey) % 2 === 0 && ctype_xdigit($psEncKey)) ? hex2bin($psEncKey) : $psEncKey;
 
 /*
 |--------------------------------------------------------------------------
@@ -432,7 +444,7 @@ $config['sess_time_to_update']   = 300;
 $config['cookie_prefix']	= '';
 $config['cookie_domain']	= '';
 $config['cookie_path']		= '/';
-$config['cookie_secure']	= FALSE;
+$config['cookie_secure']	= $isHttps; // cookies only travel over HTTPS when the site runs on HTTPS
 $config['cookie_httponly'] 	= TRUE;
 $config['cookie_samesite'] 	= 'Lax';
 
@@ -478,11 +490,11 @@ $config['global_xss_filtering'] = FALSE;
 | 'csrf_regenerate' = Regenerate token on every submission
 | 'csrf_exclude_uris' = Array of URIs which ignore CSRF checks
 */
-$config['csrf_protection'] = FALSE;
+$config['csrf_protection'] = TRUE;
 $config['csrf_token_name'] = 'csrf_test_name';
 $config['csrf_cookie_name'] = 'csrf_cookie_name';
 $config['csrf_expire'] = 7200;
-$config['csrf_regenerate'] = TRUE;
+$config['csrf_regenerate'] = FALSE; // keep one token per session so AJAX calls keep working
 $config['csrf_exclude_uris'] = array();
 
 /*

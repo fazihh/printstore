@@ -7,6 +7,7 @@ application/logs/*
 # Customer uploaded artwork
 uploads/artwork/*
 !uploads/artwork/index.html
+!uploads/artwork/.htaccess
 
 # Composer dependencies (installed by Hostinger / CI on deploy)
 /vendor/
@@ -18,3 +19,6 @@ Thumbs.db
 .idea/
 *.log
 .env
+
+# Login / form rate-limit counters
+application/cache/ratelimit/

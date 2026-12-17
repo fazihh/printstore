@@ -77,7 +77,7 @@
                                     <form action="<?= base_url('Home/updateCartArtwork/' . $rowId); ?>" method="POST" enctype="multipart/form-data" class="d-inline-block">
                                         <label class="btn btn-outline-secondary py-1 px-2" style="font-size:12px; cursor:pointer; border-radius:6px;">
                                             <?= !empty($item['artwork_file']) ? 'Replace Artwork' : '+ Upload Artwork (Optional)'; ?>
-                                            <input type="file" name="artwork" class="d-none" accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.webp,.svg,.zip" onchange="this.form.submit()">
+                                            <input type="file" name="artwork" class="d-none" accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.webp,.zip" onchange="this.form.submit()">
                                         </label>
                                     </form>
                                 </td>
