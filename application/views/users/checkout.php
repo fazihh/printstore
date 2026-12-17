@@ -11,6 +11,7 @@
                 <div class="bg-white border border-neutral-100 tw-rounded-xl tw-p-8">
                     <h3 class="tw-text-2xl fw-semibold tw-mb-4">Customer &amp; Delivery Details <small class="text-neutral-500 tw-text-sm fw-normal">(No Login Required)</small></h3>
                     <form action="<?= base_url('Home/placeOrder'); ?>" method="POST">
+<?= ps_honeypot_field(); ?>
                         <div class="row gy-4">
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">Full Name <span class="text-danger">*</span></label>

@@ -93,9 +93,11 @@
                                             </td>
                                             <td>
                                                 <?php if ((int)$st->id !== (int)$this->session->userdata('user_id')): ?>
-                                                    <a href="<?php echo base_url('Admin/toggleStaffStatus/' . (int)$st->id); ?>" class="btn btn-sm btn-outline-secondary">
-                                                        <?php echo (int)$st->status === 1 ? 'Disable' : 'Enable'; ?>
-                                                    </a>
+                                                    <form method="post" action="<?php echo base_url('Admin/toggleStaffStatus/' . (int)$st->id); ?>" class="d-inline">
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                                            <?php echo (int)$st->status === 1 ? 'Disable' : 'Enable'; ?>
+                                                        </button>
+                                                    </form>
                                                 <?php else: ?>
                                                     <small class="text-muted">You</small>
                                                 <?php endif; ?>

@@ -136,7 +136,9 @@
                                             <td><span class="badge bg-<?php echo $e->expense_type === 'monthly_recurring' ? 'info' : 'secondary'; ?>"><?php echo $e->expense_type === 'monthly_recurring' ? 'Monthly Recurring' : 'Daily'; ?></span></td>
                                             <td class="fw-bold">QAR <?php echo number_format((float)$e->amount, 2); ?></td>
                                             <td>
-                                                <a href="<?php echo base_url('Admin/deleteExpense/' . (int)$e->id . '?month=' . urlencode($selected_month)); ?>" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this expense?');">&times;</a>
+                                                <form method="post" action="<?php echo base_url('Admin/deleteExpense/' . (int)$e->id . '?month=' . urlencode($selected_month)); ?>" class="d-inline" onsubmit="return confirm('Delete this expense?');">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">&times;</button>
+                                                </form>
                                             </td>
                                         </tr>
                                         <?php endforeach; else: ?>

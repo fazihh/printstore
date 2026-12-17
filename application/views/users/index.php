@@ -2,6 +2,7 @@
 <html lang="en" class="">
 
 <head>
+<?php $this->load->view('includes/csrf_meta'); ?>
 <!-- Primary SEO -->
 <title>Printstore Qatar | Printing, Design & Custom Print Services</title>
 
@@ -1219,6 +1220,7 @@
                                 <h2 class="text-reveal fw-semibold tw-mt-4 text-white">Contact Us for Print</h2>
                             </div>
                             <form action="<?= base_url('Home/postEnquiry'); ?>" method="POST" class="row gy-4">
+<?= ps_honeypot_field(); ?>
                                 <div class="col-sm-6">
                                     <div class="">
                                         <input type="text"

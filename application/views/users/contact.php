@@ -62,6 +62,7 @@
                     <div class="">
                         <form action="<?= base_url('Home/postEnquiry'); ?>" method="POST"
                             class="bg-white border border-neutral-100 tw-py-10 tw-px-40-px tw-rounded-xl ">
+<?= ps_honeypot_field(); ?>
                             <h2 class="tw-mt-2 tw-pb-6 mb-0 text-reveal">Get In Touch</h2>
                             <div class="row gy-4">
                                 <div class="col-sm-6">
