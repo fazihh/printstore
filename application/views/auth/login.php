@@ -9,6 +9,7 @@
 <!-- Mirrored from themesbrand.com/velzon/html/default/auth-signin-basic.html by HTTrack Website Copier/3.x [XR&CO'2014], Thu, 20 Oct 2022 05:43:11 GMT -->
 
 <head>
+<?php $this->load->view('includes/csrf_meta'); ?>
 
 
 

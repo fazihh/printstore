@@ -13,6 +13,18 @@ class Home extends CI_Controller {
         $this->load->model('OrderModel');
     }
 
+    /**
+     * Per-IP rate limit for public forms. Records a hit and returns TRUE when the limit is exceeded.
+     */
+    private function _overLimit($action, $max, $windowSeconds) {
+        $bucket = 'form:' . $action . ':' . ps_client_ip();
+        if (ps_rate_limited($bucket, $max, $windowSeconds)) {
+            return true;
+        }
+        ps_rate_limit_hit($bucket, $windowSeconds);
+        return false;
+    }
+
     private function _commonData() {
         $cart = $this->session->userdata('cart') ?: [];
         return [
@@ -125,6 +137,15 @@ class Home extends CI_Controller {
     }
 
     public function postEnquiry() {
+        if (ps_honeypot_tripped()) {
+            // Pretend success so bots get no signal
+            $this->session->set_flashdata('flashSuccess', 'Thank you! Your enquiry has been received. We will contact you soon.');
+            ps_safe_redirect_back('contact');
+        }
+        if ($this->_overLimit('enquiry', 5, 3600)) {
+            $this->session->set_flashdata('flashError', 'Too many enquiries from your connection. Please try again later or contact us on WhatsApp.');
+            ps_safe_redirect_back('contact');
+        }
         $name    = trim((string)$this->input->post('your-name', TRUE) ?: $this->input->post('name', TRUE));
         $email   = trim((string)$this->input->post('your-email', TRUE) ?: $this->input->post('email', TRUE));
         $subject = trim((string)$this->input->post('your-subject', TRUE) ?: $this->input->post('subject', TRUE));
@@ -132,7 +153,7 @@ class Home extends CI_Controller {
 
         if ($name === '' || $email === '' || $message === '') {
             $this->session->set_flashdata('flashError', 'Please fill in your name, email, and message.');
-            redirect($_SERVER['HTTP_REFERER'] ?? base_url('contact'));
+            ps_safe_redirect_back('contact');
             return;
         }
 
@@ -155,7 +176,7 @@ class Home extends CI_Controller {
         );
 
         $this->session->set_flashdata('flashSuccess', 'Thank you! Your enquiry has been received. We will contact you soon.');
-        redirect($_SERVER['HTTP_REFERER'] ?? base_url('contact'));
+        ps_safe_redirect_back('contact');
     }
 
     public function submitQuote() {
@@ -172,9 +193,14 @@ class Home extends CI_Controller {
             redirect(base_url('quote'));
             return;
         }
+        if (ps_honeypot_tripped() || $this->_overLimit('quote', 5, 3600)) {
+            $this->session->set_flashdata('flashError', 'Too many requests from your connection. Please try again later or contact us on WhatsApp.');
+            redirect(base_url('quote'));
+            return;
+        }
 
         $artworkFile = $this->_uploadArtwork('artwork');
-        $orderNumber = 'QT-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+        $orderNumber = 'QT-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
 
         $orderId = $this->OrderModel->createOrder([
             'order_number'     => $orderNumber,
@@ -199,6 +225,7 @@ class Home extends CI_Controller {
 
         if ($orderId) {
             $this->session->set_flashdata('flashSuccess', "Quote request #{$orderNumber} submitted! You can also send it directly on WhatsApp below.");
+            $this->_rememberOrder($orderNumber);
             redirect(base_url('order-success/' . $orderNumber));
         } else {
             $this->session->set_flashdata('flashError', 'Could not submit quote. Please try again or contact us on WhatsApp.');
@@ -429,7 +456,7 @@ class Home extends CI_Controller {
             $this->session->set_userdata('cart', $cart);
             $this->session->set_flashdata('flashSuccess', 'Artwork updated for ' . htmlspecialchars($cart[$rowId]['product_name']) . '.');
         } else {
-            $this->session->set_flashdata('flashError', 'Please select a valid artwork file (PDF, AI, EPS, PSD, PNG, JPG, SVG, ZIP).');
+            $this->session->set_flashdata('flashError', 'Please select a valid artwork file (PDF, AI, EPS, PSD, PNG, JPG, WEBP, ZIP).');
         }
         redirect(base_url('cart'));
     }
@@ -491,6 +518,11 @@ class Home extends CI_Controller {
             redirect(base_url('checkout'));
             return;
         }
+        if (ps_honeypot_tripped() || $this->_overLimit('order', 10, 3600)) {
+            $this->session->set_flashdata('flashError', 'Too many orders from your connection. Please try again later or contact us on WhatsApp.');
+            redirect(base_url('checkout'));
+            return;
+        }
 
         $total = 0;
         $items = [];
@@ -516,7 +548,7 @@ class Home extends CI_Controller {
             ];
         }
 
-        $orderNumber = 'PS-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
+        $orderNumber = 'PS-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
         $orderId = $this->OrderModel->createOrder([
             'order_number'     => $orderNumber,
             'customer_name'    => $name,
@@ -538,6 +570,7 @@ class Home extends CI_Controller {
                 . "<p><strong>Customer:</strong> " . htmlspecialchars($name) . " (" . htmlspecialchars($phone) . ")</p>"
                 . "<p><strong>Total:</strong> QAR " . number_format($total, 2) . "</p>"
             );
+            $this->_rememberOrder($orderNumber);
             redirect(base_url('order-success/' . $orderNumber));
         } else {
             $this->session->set_flashdata('flashError', 'Could not place order. Please try again.');
@@ -545,8 +578,24 @@ class Home extends CI_Controller {
         }
     }
 
+    /**
+     * Remember which orders this visitor placed, so only they can open the confirmation page.
+     */
+    private function _rememberOrder($orderNumber) {
+        $mine = $this->session->userdata('my_orders') ?: [];
+        $mine[] = (string)$orderNumber;
+        $this->session->set_userdata('my_orders', array_slice(array_values(array_unique($mine)), -20));
+    }
+
     public function orderSuccess($orderNumber) {
         $data = $this->_commonData();
+        $mine = $this->session->userdata('my_orders') ?: [];
+        // Order numbers are short and guessable, so the page (which shows the customer's
+        // name, phone and artwork) is only shown to the session that placed the order.
+        if (!in_array((string)$orderNumber, $mine, true)) {
+            show_404();
+            return;
+        }
         $order = $this->OrderModel->getOrderByNumber($orderNumber);
         if (!$order) {
             show_404();
@@ -561,13 +610,17 @@ class Home extends CI_Controller {
         if (empty($_FILES[$fieldName]['name'])) {
             return null;
         }
+        // Limit anonymous uploads to 30 files per hour per IP to protect disk space
+        if ($this->_overLimit('artwork', 30, 3600)) {
+            return null;
+        }
         $dir = FCPATH . 'uploads/artwork/';
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
         }
         $config = [
             'upload_path'   => $dir,
-            'allowed_types' => 'pdf|ai|eps|psd|png|jpg|jpeg|webp|svg|zip',
+            'allowed_types' => 'pdf|ai|eps|psd|png|jpg|jpeg|webp|zip',
             'max_size'      => 20480,
             'encrypt_name'  => TRUE,
         ];

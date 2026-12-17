@@ -4,6 +4,7 @@
 <!-- Mirrored from themesbrand.com/velzon/html/default/dashboard-projects.html by HTTrack Website Copier/3.x [XR&CO'2014], Thu, 20 Oct 2022 05:42:27 GMT -->
 
 <head>
+<?php $this->load->view('includes/csrf_meta'); ?>
 
 
     <meta charset="utf-8" />

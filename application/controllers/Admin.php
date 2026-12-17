@@ -13,6 +13,17 @@ class Admin extends Staff_Controller {
         $this->load->model('StaffModel');
         $this->load->library('upload');
     }
+    /**
+     * State-changing actions must be POST so they are covered by CSRF protection.
+     */
+    private function _requirePost($fallback) {
+        if (strtoupper($this->input->method()) !== 'POST') {
+            $this->session->set_flashdata('flashError', 'Invalid request.');
+            redirect(base_url($fallback));
+            exit;
+        }
+    }
+
     public function logout(){
        $this->session->sess_destroy();
        redirect(base_url('login'));
@@ -80,8 +91,9 @@ class Admin extends Staff_Controller {
     // ================= MAIN IMAGE =================
     if ($type == 'main') {
 
-        if (!empty($product['main_image'])) {
-            unlink(FCPATH.'uploads/products/'.$product['main_image']);
+        $file = FCPATH.'uploads/products/'.basename((string)$product['main_image']);
+        if (!empty($product['main_image']) && is_file($file)) {
+            unlink($file);
         }
 
         $this->db->where('id',$id)
@@ -94,8 +106,9 @@ class Admin extends Staff_Controller {
     // ================= OG IMAGE =================
     if ($type == 'og') {
 
-        if (!empty($product['og_image'])) {
-            unlink(FCPATH.'uploads/products_og/'.$product['og_image']);
+        $file = FCPATH.'uploads/products_og/'.basename((string)$product['og_image']);
+        if (!empty($product['og_image']) && is_file($file)) {
+            unlink($file);
         }
 
         $this->db->where('id',$id)
@@ -106,15 +119,10 @@ class Admin extends Staff_Controller {
     }
 
     // ================= GALLERY IMAGE =================
+    // Gallery images are removed through deleteGalleryImageAjax, which looks the
+    // file name up in the database instead of trusting a name sent by the browser.
     if ($type == 'gallery') {
-
-        $this->db->where('id',$id)->delete('product_gallery');
-
-        if (!empty($image)) {
-            unlink(FCPATH.'uploads/products/'.$image);
-        }
-
-        echo json_encode(['status'=>true]);
+        echo json_encode(['status'=>false,'message'=>'Use the gallery Remove button.']);
         return;
     }
 
@@ -149,20 +157,21 @@ public function addBanner(){
             $data=$this->AdminModel->addBanner($data); 
             if($data){
 			$this->session->set_flashdata('flashSuccess',' Images  Added!');
-			 redirect($_SERVER['HTTP_REFERER']);
+			 ps_safe_redirect_back('Admin');
 		}else{
 			$this->session->set_flashdata('flashError','Something went wrong!');
-            redirect($_SERVER['HTTP_REFERER']);
+            ps_safe_redirect_back('Admin');
 		}
     }
 public function deleteBanner($id){
+		$this->_requirePost('Admin/tbl_banner');
 		$result = $this->AdminModel->deleteBanner($id);
 		if($result){
 			$this->session->set_flashdata('flashSuccess','Banner Image Deleted');
-			redirect($_SERVER['HTTP_REFERER']);
+			ps_safe_redirect_back('Admin');
 		}else{
 			$this->session->set_flashdata('flashError','permission denied!');
-			redirect($_SERVER['HTTP_REFERER']);
+			ps_safe_redirect_back('Admin');
 		}
 
 	}
@@ -373,7 +382,7 @@ public function allProducts()
                 <i class="ri-pencil-fill fs-18"></i>
             </a>
 
-          <a href="javascript:void(0);" onclick="delete_product(<?php echo $row->id; ?>)" class="link-danger" data-bs-toggle="modal" 
+          <a href="javascript:void(0);" onclick="delete_product('.(int)$row->id.')" class="link-danger" data-bs-toggle="modal" 
            data-bs-target="#deleteProduct"> <i class="ri-delete-bin-5-fill fs-18"></i> </a>
         ';
 
@@ -385,20 +394,20 @@ public function allProducts()
                     <img src="'.$image.'" class="avatar-sm rounded" alt="">
                 </div>
                 <div class="flex-grow-1">
-                    <h6 class="mb-0">'.$row->product_name.'</h6>
-                    <small class="text-muted">'.$row->product_type.'</small>
+                    <h6 class="mb-0">'.html_escape($row->product_name).'</h6>
+                    <small class="text-muted">'.html_escape($row->product_type).'</small>
                 </div>
             </div>',
 
-            $row->category_name,
+            html_escape($row->category_name),
 
-            $row->slug,
+            html_escape($row->slug),
 
             $price,
 
-            $row->moq,
+            html_escape($row->moq),
 
-            $row->turnaround_time,
+            html_escape($row->turnaround_time),
 
             $status,
 
@@ -520,8 +529,8 @@ public function allProducts()
             mkdir($upload_path, 0755, TRUE);
         }
  
-        $new_name = 'cat_' . time() . '_' . uniqid() . '.' .
-            pathinfo($_FILES[$field_name]['name'], PATHINFO_EXTENSION);
+        // Extension is added by the upload library after it validates the file type
+        $new_name = 'cat_' . time() . '_' . bin2hex(random_bytes(6));
  
         $config = array(
             'upload_path'   => $upload_path,
@@ -557,7 +566,7 @@ public function categoryDetails()
         $row_data = array(); // FIX: initialize properly
 
         $row_data[] = $i;
-        $row_data[] = $row->category_name;
+        $row_data[] = html_escape($row->category_name);
 
         // Convert status (1/0) to readable text
         $row_data[] = ($row->status == 1) ? 'Active' : 'Inactive';
@@ -641,20 +650,17 @@ public function editCategory()
     // IMAGE: COLORED
     // =========================
     if (!empty($_FILES['category_image_colored']['name'])) {
-
-        if (!empty($currentCategory->category_image_colored) &&
-            file_exists($uploadPath . $currentCategory->category_image_colored)) {
-            unlink($uploadPath . $currentCategory->category_image_colored);
+        $colored_image = $this->upload_category_image('category_image_colored', TRUE);
+        if ($colored_image === false) {
+            $this->session->set_flashdata('flashError', 'Colored image must be a JPG, PNG or WEBP under 2 MB.');
+            ps_safe_redirect_back('Admin/category');
         }
-
-        $ext = pathinfo($_FILES['category_image_colored']['name'], PATHINFO_EXTENSION);
-        $colored_image = "category_colored_" . time() . '.' . $ext;
-
-        move_uploaded_file(
-            $_FILES["category_image_colored"]["tmp_name"],
-            $uploadPath . $colored_image
-        );
-
+        if (!empty($currentCategory->category_image_colored)) {
+            $old = $uploadPath . basename($currentCategory->category_image_colored);
+            if (is_file($old)) {
+                @unlink($old);
+            }
+        }
         $data['category_image_colored'] = $colored_image;
     }
 
@@ -662,20 +668,17 @@ public function editCategory()
     // IMAGE: BACKGROUNDLESS
     // =========================
     if (!empty($_FILES['category_image_backgroundless']['name'])) {
-
-        if (!empty($currentCategory->category_image_backgroundless) &&
-            file_exists($uploadPath . $currentCategory->category_image_backgroundless)) {
-            unlink($uploadPath . $currentCategory->category_image_backgroundless);
+        $bg_image = $this->upload_category_image('category_image_backgroundless', TRUE);
+        if ($bg_image === false) {
+            $this->session->set_flashdata('flashError', 'Transparent image must be a JPG, PNG or WEBP under 2 MB.');
+            ps_safe_redirect_back('Admin/category');
         }
-
-        $ext = pathinfo($_FILES['category_image_backgroundless']['name'], PATHINFO_EXTENSION);
-        $bg_image = "category_bg_" . time() . '.' . $ext;
-
-        move_uploaded_file(
-            $_FILES["category_image_backgroundless"]["tmp_name"],
-            $uploadPath . $bg_image
-        );
-
+        if (!empty($currentCategory->category_image_backgroundless)) {
+            $old = $uploadPath . basename($currentCategory->category_image_backgroundless);
+            if (is_file($old)) {
+                @unlink($old);
+            }
+        }
         $data['category_image_backgroundless'] = $bg_image;
     }
 
@@ -690,7 +693,7 @@ public function editCategory()
         $this->session->set_flashdata('flashError', 'Update Failed!');
     }
 
-    redirect($_SERVER['HTTP_REFERER']);
+    ps_safe_redirect_back('Admin');
 }
 	
 	public function deleteCategory(){
@@ -700,10 +703,10 @@ public function editCategory()
 		$result = $this->AdminModel->editCategory($id,$data);
 		if($result==true){
 			$this->session->set_flashdata('flashSuccess','Category Deleted!');
-			redirect($_SERVER['HTTP_REFERER']);
+			ps_safe_redirect_back('Admin');
 		}else{
 			 $this->session->set_flashdata('flashError','Failed!');
-            redirect($_SERVER['HTTP_REFERER']);
+            ps_safe_redirect_back('Admin');
 		}
 
 	}
@@ -714,10 +717,10 @@ public function editCategory()
 		$result = $this->AdminModel->deleteEnquiry($id,$data);
 		if($result==true){
 			$this->session->set_flashdata('flashSuccess','Enquiry Deleted!');
-			redirect($_SERVER['HTTP_REFERER']);
+			ps_safe_redirect_back('Admin');
 		}else{
 			 $this->session->set_flashdata('flashError','Failed!');
-            redirect($_SERVER['HTTP_REFERER']);
+            ps_safe_redirect_back('Admin');
 		}
 
 	}
@@ -734,7 +737,7 @@ public function editCategory()
         $this->upload->initialize($config);
         if (!$this->upload->do_upload('image')) {
              $this->session->set_flashdata('flashError',$this->upload->display_errors() );
-             redirect($_SERVER['HTTP_REFERER']);
+             ps_safe_redirect_back('Admin');
         } else {
         $uploadedImage = $this->upload->data();
 			$data = array(  
@@ -749,7 +752,7 @@ public function editCategory()
 			if($response){
 
 			$this->session->set_flashdata('flashSuccess', 'Blog Added successfully');
-			 redirect($_SERVER['HTTP_REFERER']);
+			 ps_safe_redirect_back('Admin');
 			}
         }
      }
@@ -761,9 +764,9 @@ public function editCategory()
 		$i++;
 		$row_data[]   =   $i;
 		$row_data[]   =   "<img class='vendor-thumb' src='" . base_url() . "assets/uploads/blog_image/".$row->image."' style='height:200px;width:200px'>";
-		$row_data[]   =   substr(strip_tags($row->heading), 0, 54);
+		$row_data[]   =   html_escape(substr(strip_tags($row->heading), 0, 54));
 		
-	    $row_data[]   =  substr(strip_tags($row->shot_description), 0, 60);
+	    $row_data[]   =  html_escape(substr(strip_tags($row->shot_description), 0, 60));
 		$btn		  =	  "";
 		$btn		 .=	  "<a data-bs-toggle='modal' data-bs-target='#editBanner' onclick='getBanner_list(".$row->id.")'  class='edit-item-btn'><i class='las la-user-edit' style='font-size: 24px;color:##88aaf3;';></i></a>&nbsp";
 		$btn		 .=	  "<a data-bs-target='#deletebanner' data-bs-toggle='modal' onclick='delete_banner(".$row->id.")' class='='btn btn-soft-danger'><i class=' las la-trash-alt' style='font-size: 20px;color:#f06548'></i></a>";
@@ -822,10 +825,10 @@ public function editCategory()
         $result = $this->AdminModel->editBlog($id, $data);
         if ($result == true) {
             $this->session->set_flashdata('flashSuccess', 'Blog Updated!');
-              redirect($_SERVER['HTTP_REFERER']);
+              ps_safe_redirect_back('Admin');
         } else {
             $this->session->set_flashdata('flashError', 'Blog Update Failed!');
-              redirect($_SERVER['HTTP_REFERER']);
+              ps_safe_redirect_back('Admin');
         }
       }
   	    public function deleteBlog(){
@@ -840,7 +843,7 @@ public function editCategory()
 		}else{
 	    $this->session->set_flashdata('flashError', 'Something Went Wrong');
 		}
-	     redirect($_SERVER['HTTP_REFERER']);
+	     ps_safe_redirect_back('Admin');
         }
      public function addBannerList(){
             //   print_r($_POST);die; 
@@ -855,7 +858,7 @@ public function editCategory()
         $this->upload->initialize($config);
         if (!$this->upload->do_upload('image')) {
              $this->session->set_flashdata('flashError',$this->upload->display_errors() );
-             redirect($_SERVER['HTTP_REFERER']);
+             ps_safe_redirect_back('Admin');
         } else {
         $uploadedImage = $this->upload->data();
 			$data = array(  
@@ -870,7 +873,7 @@ public function editCategory()
 			if($response){
 
 			$this->session->set_flashdata('flashSuccess', 'Blog Added successfully');
-			 redirect($_SERVER['HTTP_REFERER']);
+			 ps_safe_redirect_back('Admin');
 			}
         }
      }
@@ -882,9 +885,9 @@ public function editCategory()
 		$i++;
 		$row_data[]   =   $i;
 		$row_data[]   =   "<img class='vendor-thumb' src='" . base_url() . "assets/uploads/banner_image/".$row->image."' style='height:200px;width:200px'>";
-		$row_data[]   =   substr(strip_tags($row->heading), 0, 54);
+		$row_data[]   =   html_escape(substr(strip_tags($row->heading), 0, 54));
 		
-	    $row_data[]   =  substr(strip_tags($row->shot_description), 0, 60);
+	    $row_data[]   =  html_escape(substr(strip_tags($row->shot_description), 0, 60));
 		$btn		  =	  "";
 		$btn		 .=	  "<a data-bs-toggle='modal' data-bs-target='#editBanner' onclick='getBanner_list(".$row->id.")'  class='edit-item-btn'><i class='las la-user-edit' style='font-size: 24px;color:##88aaf3;';></i></a>&nbsp";
 		$btn		 .=	  "<a data-bs-target='#deletebanner' data-bs-toggle='modal' onclick='delete_banner(".$row->id.")' class='='btn btn-soft-danger'><i class=' las la-trash-alt' style='font-size: 20px;color:#f06548'></i></a>";
@@ -943,10 +946,10 @@ public function editCategory()
         $result = $this->AdminModel->editBanner($id, $data);
         if ($result == true) {
             $this->session->set_flashdata('flashSuccess', 'Banner Updated!');
-              redirect($_SERVER['HTTP_REFERER']);
+              ps_safe_redirect_back('Admin');
         } else {
             $this->session->set_flashdata('flashError', 'Banner Update Failed!');
-              redirect($_SERVER['HTTP_REFERER']);
+              ps_safe_redirect_back('Admin');
         }
       }
   	    public function deleteBannerList(){
@@ -961,7 +964,7 @@ public function editCategory()
 		}else{
 	    $this->session->set_flashdata('flashError', 'Something Went Wrong');
 		}
-	     redirect($_SERVER['HTTP_REFERER']);
+	     ps_safe_redirect_back('Admin');
         }   
  public function updateProduct($id)
 {
@@ -1133,7 +1136,7 @@ public function deleteGalleryImageAjax()
     }
 
     // File path
-    $filePath = FCPATH . 'uploads/products/' . $img['image'];
+    $filePath = FCPATH . 'uploads/products/' . basename((string)$img['image']);
 
     // Delete file from server
     if (!empty($img['image']) && file_exists($filePath)) {
@@ -1175,7 +1178,7 @@ public function deleteProduct() {
     // Safety check: Make sure an ID was actually posted
     if (!$id) {
         $this->session->set_flashdata('flashError', 'Invalid Product ID');
-        redirect($_SERVER['HTTP_REFERER']);
+        ps_safe_redirect_back('Admin');
         return;
     }
 
@@ -1192,9 +1195,7 @@ public function deleteProduct() {
         $this->session->set_flashdata('flashError', 'Something Went Wrong');
     }
 
-    // Fallback redirect if HTTP_REFERER is empty
-    $referrer = isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : 'admin/dashboard';
-    redirect($referrer);
+    ps_safe_redirect_back('Admin/viewProducts');
 }
 public function getEnquiryDetails(){
 	$data = $row = array();
@@ -1204,10 +1205,10 @@ public function getEnquiryDetails(){
 	foreach($records as $row){
 		$i++;
 		$row_data[]   =   $i;
-		$row_data[]   =   $row->name;
-		$row_data[]   =   $row->email;
-		$row_data[]   =   $row->subject;
-		$row_data[]   =   $row->message;
+		$row_data[]   =   html_escape($row->name);
+		$row_data[]   =   html_escape($row->email);
+		$row_data[]   =   html_escape($row->subject);
+		$row_data[]   =   html_escape($row->message);
 		$row_data[] = date('d-M-y h:i:s A', strtotime($row->created_at));
 		$btn		  =	  "";
 
@@ -1314,6 +1315,7 @@ public function getEnquiryDetails(){
 
     public function toggleStaffStatus($id)
     {
+        $this->_requirePost('Admin/staff');
         if ($this->StaffModel->toggleStatus($id, $this->currentUserId)) {
             $this->session->set_flashdata('flashSuccess', 'Staff status updated.');
         } else {
@@ -1392,6 +1394,7 @@ public function getEnquiryDetails(){
 
     public function deleteExpense($id)
     {
+        $this->_requirePost('Admin/expenses');
         $month = $this->input->get('month', TRUE) ?: date('Y-m');
         $this->OperationsModel->deleteExpense($id);
         $this->session->set_flashdata('flashSuccess', 'Expense deleted.');

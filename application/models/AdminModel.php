@@ -64,31 +64,40 @@ class AdminModel extends CI_Model {
 		}
 	}
  }
- public function addBanner($data){ 
-     $files = $_FILES;
-		if(!empty($files)){
-    	$cnt = count($_FILES['banner']['name']);
-		for ($j=0; $j<$cnt;$j++) 
-		{
-			if($_FILES['banner']['name'][$j]){
-			$filename 	= basename($_FILES['banner']['name'][$j]);
-            $tmp = explode('.', $filename);
-            $file_extension = end($tmp);
-            $ext 		= strtolower($file_extension);			
-            $image       = "banner".time().$j.'.'.$ext;		
-            $uploadfile 	= "assets/uploads/banner_images";
-            move_uploaded_file($_FILES["banner"]["tmp_name"][$j],  $uploadfile."/".$image);
-			$files=$image;
-			$docs_array=array(
-				'banner'=>$files,
-			);
-			$sql4=$this->db->insert('tbl_banner_images',$docs_array);
+ public function addBanner($data){
+		if (empty($_FILES['banner']['name']) || !is_array($_FILES['banner']['name'])) {
+			return false;
+		}
+		$uploadDir = FCPATH . 'assets/uploads/banner_images/';
+		if (!is_dir($uploadDir)) {
+			@mkdir($uploadDir, 0755, true);
+		}
+		$allowedExt  = ['jpg', 'jpeg', 'png', 'webp'];
+		$allowedMime = ['image/jpeg', 'image/png', 'image/webp'];
+		$finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
+		$saved = 0;
+		$cnt = count($_FILES['banner']['name']);
+		for ($j = 0; $j < $cnt; $j++) {
+			if (empty($_FILES['banner']['name'][$j]) || (int)$_FILES['banner']['error'][$j] !== UPLOAD_ERR_OK) {
+				continue;
+			}
+			$tmp = $_FILES['banner']['tmp_name'][$j];
+			$ext = strtolower(pathinfo(basename($_FILES['banner']['name'][$j]), PATHINFO_EXTENSION));
+			$mime = $finfo ? finfo_file($finfo, $tmp) : '';
+			// Only real images with an image extension are accepted
+			if (!in_array($ext, $allowedExt, true) || !in_array($mime, $allowedMime, true) || @getimagesize($tmp) === false) {
+				continue;
+			}
+			$image = 'banner' . time() . $j . '_' . bin2hex(random_bytes(4)) . '.' . ($ext === 'jpeg' ? 'jpg' : $ext);
+			if (move_uploaded_file($tmp, $uploadDir . $image)) {
+				$this->db->insert('tbl_banner_images', ['banner' => $image]);
+				$saved++;
 			}
 		}
-		return true;
-	}	else{
-	    return false ;
-	}
+		if ($finfo) {
+			finfo_close($finfo);
+		}
+		return $saved > 0;
  }	
 public function getProductDetails($product_id)
 {

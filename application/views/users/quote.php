@@ -11,6 +11,7 @@
             <p class="text-neutral-600 tw-mb-6">Need custom sizes, special finishes, or bulk corporate printing? Fill in the form below or message us directly on WhatsApp.</p>
 
             <form action="<?= base_url('Home/submitQuote'); ?>" method="POST" enctype="multipart/form-data">
+<?= ps_honeypot_field(); ?>
                 <div class="row gy-4">
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Your Name <span class="text-danger">*</span></label>
@@ -43,7 +44,7 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Upload Artwork / Reference File <small class="text-neutral-500">(Optional — PDF, AI, PNG, JPG, ZIP)</small></label>
-                        <input type="file" name="artwork" class="form-control" accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.webp,.svg,.zip">
+                        <input type="file" name="artwork" class="form-control" accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.webp,.zip">
                     </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Additional Notes</label>

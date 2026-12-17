@@ -127,7 +127,7 @@ $materials = array_filter(array_map('trim', explode(',', (string)$product->mater
 
                         <div class="col-12">
                             <label class="form-label fw-semibold">Upload Design / Artwork <small class="text-muted">(Optional — PDF, AI, PNG, JPG, ZIP)</small></label>
-                            <input type="file" name="artwork" class="form-control bg-white" accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.webp,.svg,.zip">
+                            <input type="file" name="artwork" class="form-control bg-white" accept=".pdf,.ai,.eps,.psd,.png,.jpg,.jpeg,.webp,.zip">
                         </div>
 
                         <div class="col-12 d-flex justify-content-between align-items-center bg-white tw-p-4 tw-rounded-lg border">
