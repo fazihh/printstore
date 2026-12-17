@@ -60,23 +60,30 @@ class Operations extends Staff_Controller {
     }
 
     public function addSale() {
-        $saleDate      = $this->input->post('sale_date', TRUE) ?: date('Y-m-d');
-        $customerName  = trim((string)$this->input->post('customer_name', TRUE));
-        $customerPhone = trim((string)$this->input->post('customer_phone', TRUE));
+        $isAjax = $this->input->is_ajax_request();
+
+        $saleDate = (string)$this->input->post('sale_date', TRUE);
+        $d = DateTime::createFromFormat('Y-m-d', $saleDate);
+        if (!$d || $d->format('Y-m-d') !== $saleDate) {
+            $saleDate = date('Y-m-d');
+        }
         $serviceId     = (int)$this->input->post('service_id');
         $customService = trim((string)$this->input->post('service_name_custom', TRUE));
         $specs         = trim((string)$this->input->post('specifications', TRUE));
-        $widthM        = (float)$this->input->post('width_m');
-        $heightM       = (float)$this->input->post('height_m');
+        $widthM        = max(0, (float)$this->input->post('width_m'));
+        $heightM       = max(0, (float)$this->input->post('height_m'));
         $qty           = max(1, (int)$this->input->post('quantity'));
-        $unitPrice     = (float)$this->input->post('unit_price');
-        $addonPrice    = (float)$this->input->post('addon_price');
-        $totalAmount   = (float)$this->input->post('total_amount');
-        $prodCost      = (float)$this->input->post('production_cost');
-        $payMethod     = $this->input->post('payment_method', TRUE) ?: 'cash';
-        $payStatus     = $this->input->post('payment_status', TRUE) ?: 'paid';
+        $unitPrice     = max(0, (float)$this->input->post('unit_price'));
+        $addonPrice    = max(0, (float)$this->input->post('addon_price'));
+        $totalAmount   = max(0, (float)$this->input->post('total_amount'));
+        $prodCost      = max(0, (float)$this->input->post('production_cost'));
+        $payMethod     = $this->input->post('payment_method', TRUE);
+        $payStatus     = $this->input->post('payment_status', TRUE);
         $designerId    = (int)$this->input->post('assigned_designer_id') ?: null;
         $notes         = trim((string)$this->input->post('notes', TRUE));
+
+        if (!in_array($payMethod, ['cash', 'card', 'bank_transfer', 'credit'], true)) $payMethod = 'cash';
+        if (!in_array($payStatus, ['paid', 'partial', 'unpaid'], true)) $payStatus = 'paid';
 
         $serviceName = $customService;
         if ($serviceId > 0) {
@@ -85,12 +92,14 @@ class Operations extends Staff_Controller {
                 $serviceName = $calc['service_name'];
                 if ($unitPrice <= 0) $unitPrice = $calc['unit_price'];
                 if ($totalAmount <= 0) $totalAmount = $calc['total_amount'];
+                if ($prodCost <= 0) $prodCost = $calc['production_cost'];
+            } else {
+                $serviceId = 0;
             }
         }
 
-        if ($customerName === '' || $serviceName === '') {
-            $this->session->set_flashdata('flashError', 'Customer Name and Service are required.');
-            redirect(base_url('Operations/sales'));
+        if ($serviceName === '') {
+            $this->saleResponse($isAjax, false, 'Choose a service or type its name.');
             return;
         }
 
@@ -100,11 +109,12 @@ class Operations extends Staff_Controller {
         }
 
         $saleNumber = 'SL-' . date('Ymd') . '-' . strtoupper(substr(uniqid(), -4));
-        $this->OperationsModel->addSale([
+        $saleId = $this->OperationsModel->addSale([
             'sale_number'          => $saleNumber,
             'sale_date'            => $saleDate,
-            'customer_name'        => $customerName,
-            'customer_phone'       => $customerPhone,
+            // Customer details are no longer collected for counter sales.
+            'customer_name'        => '',
+            'customer_phone'       => null,
             'service_id'           => $serviceId > 0 ? $serviceId : null,
             'service_name'         => $serviceName,
             'specifications'       => $specs,
@@ -125,8 +135,46 @@ class Operations extends Staff_Controller {
             'notes'                => $notes,
         ]);
 
-        $this->session->set_flashdata('flashSuccess', "Sale #{$saleNumber} recorded and attributed to {$this->currentUserName}.");
-        redirect(base_url('Operations/sales?month=' . substr($saleDate, 0, 7)));
+        $month   = substr($saleDate, 0, 7);
+        $message = "Sale #{$saleNumber} added: {$serviceName} x{$qty}, QAR " . number_format($totalAmount, 2) . '.';
+
+        if (!$isAjax) {
+            $this->session->set_flashdata('flashSuccess', $message);
+            redirect(base_url('Operations/sales?month=' . $month));
+            return;
+        }
+
+        $sale = $this->OperationsModel->getSaleWithNames((int)$saleId);
+        $summary = $this->OperationsModel->getMonthlySummary($month, $this->currentUserId, $this->currentRoleId);
+        $rowHtml = $sale ? $this->load->view('operations/_sale_row', [
+            's'              => $sale,
+            'is_admin'       => $this->isAdmin(),
+            'selected_month' => $month,
+        ], TRUE) : '';
+
+        $this->output->set_content_type('application/json')->set_output(json_encode([
+            'status'       => true,
+            'message'      => $message,
+            'month'        => $month,
+            'total_amount' => round($totalAmount, 2),
+            'row_html'     => $rowHtml,
+            'summary'      => [
+                'today_revenue'   => number_format($summary['today_revenue'], 2),
+                'today_jobs'      => (int)$summary['today_jobs'],
+                'monthly_revenue' => number_format($summary['monthly_revenue'], 2),
+                'monthly_jobs'    => (int)$summary['monthly_jobs'],
+            ],
+        ]));
+    }
+
+    private function saleResponse($isAjax, $ok, $message) {
+        if ($isAjax) {
+            $this->output->set_content_type('application/json')
+                         ->set_output(json_encode(['status' => (bool)$ok, 'message' => $message]));
+            return;
+        }
+        $this->session->set_flashdata($ok ? 'flashSuccess' : 'flashError', $message);
+        redirect(base_url('Operations/sales'));
     }
 
     public function updateSaleStatus() {
